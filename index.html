@@ -34097,7 +34097,7 @@ function _buildRepoMarBuques() {
       var ls = porViaje[k], vol = 0, paradas = {};
       ls.forEach(function(l){ vol += (l.vol || 0); var kk = l.terminal + '|' + l.fecha_hasta.slice(0,10); paradas[kk] = true; });
       var orden = Object.keys(paradas).sort(function(x, y){ return x.split('|')[1].localeCompare(y.split('|')[1]); }).map(function(kk){ var q = kk.split('|'); return q[0] + ' ' + q[1].slice(8,10) + '/' + q[1].slice(5,7); });
-      b.proximosViajes.push({ viaje: k, vol: vol, ruta: orden });
+      b.proximosViajes.push({ viaje: k, vol: vol, ruta: orden, legs: ls.slice() });
     });
     // la carga a bordo del viaje actual se recalcula SIN las escalas del siguiente viaje
     b.cargaInicial = {};
@@ -36038,9 +36038,24 @@ window.renderPRepoMar = function() {
       // el PRIMER recuadro de esa planta lleva la píldora "EN PUERTO"
       // (si hay varios grupos apilados en la misma celda, uno solo
       // pulsando basta — repetirlo sería ruido visual, no información).
+      // Cuadros del SIGUIENTE viaje (no se mezclan con el actual: fantasma punteado, sin flechas ni retorno)
+      var gruposProx = [];
+      (b.proximosViajes || []).forEach(function(pv) {
+        _repomarAgruparEscalas((pv.legs || []).slice().sort(function(x, y){ return (x.fecha_hasta || '').localeCompare(y.fecha_hasta || ''); }))
+          .forEach(function(g){ g._viajeProx = pv.viaje; gruposProx.push(g); });
+      });
       var legCells = REPOMAR_PLANTAS.map(function(planta) {
         var gruposAqui = grupos.filter(function(g){ return g.terminal === planta; });
-        if (!gruposAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none"></div>';
+        var proxAqui = gruposProx.filter(function(g){ return g.terminal === planta; });
+        var proxChips = proxAqui.map(function(g) {
+          return '<div class="repomar-legbox repomar-legbox-prox" style="border-style:dashed;border-color:#94a3b8;background:#f8fafc;opacity:.85;margin-top:6px" title="Siguiente viaje ' + g._viajeProx + ' (aún no inicia) — no entra al cálculo del retorno">' +
+            '<div class="repomar-legtipo" style="background:#e2e8f0;color:#334155">➡ SIG. VIAJE ' + String(g._viajeProx).replace(/-\d{4}$/, '') + '</div>' +
+            _repomarLineaFechasEscala(g, false, 'E.T.A.') +
+            g.productos.map(function(p){ var ab = p.abrev || _repomarAbrevProd(p.producto); return '<div class="repomar-legprod">' + (p.vol > 0 ? (ab + ': ' + p.vol.toFixed(1) + ' MB') : ab) + '</div>'; }).join('') +
+          '</div>';
+        }).join('');
+        if (!gruposAqui.length && !proxAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none"></div>';
+        if (!gruposAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + proxChips + '</div>';
         var presenteEnPlanta = gruposAqui.length && _repomarBuquePresenteEnTerminal(b.buque, gruposAqui[0].terminalNorm);
         var chips = gruposAqui.map(function(g, gIdxAqui) {
           var esVivo = presenteEnPlanta && gIdxAqui === 0;
@@ -36145,7 +36160,7 @@ window.renderPRepoMar = function() {
             lineasProductos +
           '</div>';
         }).join('');
-        return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + chips + '</div>';
+        return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + chips + proxChips + '</div>';
       }).join('');
       // ⚠️ AGREGADO — a pedido: recuadro de retorno estimado a Talara, a
       // la derecha de todas las escalas. Solo se muestra una fecha real

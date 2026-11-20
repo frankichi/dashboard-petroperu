@@ -395,9 +395,23 @@ function _repomarFilaBuque(b, idx, plantas, cols) {
       // MISMO día ahora comparten una sola caja.
       b.legs.sort(function(a, c) { return (a.fecha_hasta || '').localeCompare(c.fecha_hasta || ''); });
       var grupos = _repomarAgruparEscalas(b.legs);
+      var gruposProx = [];
+      (b.proximosViajes || []).forEach(function(pv) {
+        _repomarAgruparEscalas((pv.legs || []).slice().sort(function(x, y){ return (x.fecha_hasta || '').localeCompare(y.fecha_hasta || ''); }))
+          .forEach(function(g){ g._viajeProx = pv.viaje; gruposProx.push(g); });
+      });
       var legCells = plantas.map(function(planta) {
         var gruposAqui = grupos.filter(function(g){ return g.terminal === planta; });
-        if (!gruposAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none"></div>';
+        var proxAqui = gruposProx.filter(function(g){ return g.terminal === planta; });
+        var proxChips = proxAqui.map(function(g) {
+          return '<div class="repomar-legbox" style="border-style:dashed;border-color:#94a3b8;background:#f8fafc;opacity:.85;margin-top:6px" title="Siguiente viaje ' + g._viajeProx + ' (aún no inicia) — no entra al cálculo del retorno">' +
+            '<div class="repomar-legtipo" style="background:#e2e8f0;color:#334155;font-size:8.5px;font-weight:700;border-radius:4px;padding:1px 5px;display:inline-block;margin-bottom:2px">➡ SIG. VIAJE ' + String(g._viajeProx).replace(/-\d{4}$/, '') + '</div>' +
+            _lineaFechasEscala(g, false, 'E.T.A.') +
+            g.productos.map(function(p){ return '<div class="repomar-legprod">' + (p.vol > 0 ? (p.producto + ': ' + p.vol.toFixed(1) + ' MB') : p.producto) + '</div>'; }).join('') +
+          '</div>';
+        }).join('');
+        if (!gruposAqui.length && !proxAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none"></div>';
+        if (!gruposAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + proxChips + '</div>';
         // ⚠️ AGREGADO — a pedido: indicador "en vivo" — el backend manda
         // en b.puertoActualPlanta la planta donde el buque está
         // físicamente ahora (según el último reporte de Posicionamiento
@@ -428,7 +442,7 @@ function _repomarFilaBuque(b, idx, plantas, cols) {
             lineasProductos +
           '</div>';
         }).join('');
-        return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + chips + '</div>';
+        return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + chips + proxChips + '</div>';
       }).join('');
       // ⚠️ CORREGIDO — a pedido: antes, sin un E.T.A. real confirmado,
       // se mostraba un mensaje ambiguo sin ninguna fecha sobre la cual
@@ -769,6 +783,7 @@ function _rpmRender() {
   // se puede ampliar mucho más.
   var visitadas = {};
   (b.legs || []).forEach(function(l){ visitadas[l.terminal] = true; });
+  (b.proximosViajes || []).forEach(function(pv){ (pv.legs || []).forEach(function(l){ visitadas[l.terminal] = true; }); });
   var plantas = plantasTodas.filter(function(p){ return visitadas[p]; });
   if (!plantas.length) plantas = plantasTodas;
   var cols = '210px repeat(' + plantas.length + ', minmax(130px, 1fr)) 140px';
