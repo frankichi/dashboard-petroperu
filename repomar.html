@@ -216,6 +216,12 @@ function fmtHora(f) {
 // se combinan en UNA sola caja, con un encabezado de fecha/estado único
 // y todos los productos listados adentro. Se usa tanto en el render
 // como en el dibujo de flechas, para que ambos coincidan exactamente.
+// ETA = inicio del rango del reporte de Cargas de Naves (llegada); ETD = fin (estimado de término de descarga).
+function _lineaFechasEscala(g, esCompletado, etiqueta) {
+  var d = (g.fecha_desde || '').slice(0, 10), h = (g.fecha_hasta || '').slice(0, 10);
+  if (esCompletado || !d || !h || d === h) return '<div class="repomar-legdate">' + etiqueta + ' ' + fmtCorta(g.fecha_hasta || g.fecha_desde) + '</div>';
+  return '<div class="repomar-legdate">E.T.A. ' + fmtCorta(d) + '</div><div class="repomar-legdate" style="color:#475569">E.T.D. ' + fmtCorta(h) + '</div>';
+}
 function _repomarAgruparEscalas(legs) {
   var grupos = [];
   var porClave = {};
@@ -233,10 +239,12 @@ function _repomarAgruparEscalas(legs) {
     var clave = l.terminal + '|' + fechaSoloDia + '|' + l.estado;
     if (!porClave[clave]) {
       porClave[clave] = {
-        terminal: l.terminal, fecha_hasta: l.fecha_hasta, estado: l.estado,
+        terminal: l.terminal, fecha_hasta: l.fecha_hasta, fecha_desde: l.fecha_desde || '', estado: l.estado,
         estadoRealEnTerminal: l.estadoRealEnTerminal, productos: []
       };
       grupos.push(porClave[clave]);
+    } else if (l.fecha_desde && (!porClave[clave].fecha_desde || l.fecha_desde < porClave[clave].fecha_desde)) {
+      porClave[clave].fecha_desde = l.fecha_desde;
     }
     porClave[clave].productos.push({ producto: l.producto, vol: l.vol });
   });
@@ -409,7 +417,7 @@ function _repomarFilaBuque(b, idx, plantas, cols) {
           // fecha propia y estaba "pegado" a la caja de al lado. Ahora
           // se muestran SIEMPRE los dos: la fecha primero (nunca se
           // omite), y el estado real como una segunda línea aparte.
-          var lineaEstado = '<div class="repomar-legdate">' + etiqueta + ' ' + fmtCorta(g.fecha_hasta) + '</div>' +
+          var lineaEstado = _lineaFechasEscala(g, esCompletado, etiqueta) +
             (estadoReal ? '<div class="repomar-legdate" style="color:#b45309;font-size:8.5px;font-weight:600">' + estadoReal.split(String.fromCharCode(10))[0] + '</div>' : '');
           var lineasProductos = g.productos.map(function(p) {
             return '<div class="repomar-legprod">' + (p.vol > 0 ? (p.producto + ': ' + p.vol.toFixed(1) + ' MB') : p.producto) + '</div>';
