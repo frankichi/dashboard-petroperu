@@ -33810,6 +33810,30 @@ function _repomarLineaFechasEscala(g, esCompletado, etiqueta) {
 }
 window._repomarLineaFechasEscala = _repomarLineaFechasEscala;
 
+// Divide un buque con "siguiente viaje" en 2 filas independientes: "BUQUE - I" (viaje actual) y "BUQUE - II" (siguiente viaje).
+// Solo para el dibujo: la caché y los cálculos de cobertura/retorno siguen usando el buque original.
+function _repomarExpandirSiguientes(lista) {
+  var out = [];
+  (lista || []).forEach(function(b) {
+    var pvs = b.proximosViajes || [];
+    if (!pvs.length) { out.push(b); return; }
+    var romano = ['I', 'II', 'III', 'IV', 'V'];
+    out.push(Object.assign({}, b, { _etiqueta: b.buque + ' - I', proximosViajes: [] }));
+    pvs.forEach(function(pv, i) {
+      var legs = (pv.legs || []).map(function(l){ return Object.assign({}, l, { estado: 'PROGRAMADO' }); })
+        .sort(function(x, y){ return (x.fecha_hasta || '').localeCompare(y.fecha_hasta || ''); });
+      var carga = {};
+      legs.forEach(function(l){ var ab = _repomarAbrevProd(l.producto); carga[ab] = (carga[ab] || 0) + (l.vol || 0); });
+      out.push({
+        buque: b.buque, viaje: pv.viaje, _esSiguiente: true, _etiqueta: b.buque + ' - ' + (romano[i + 1] || (i + 2)),
+        legs: legs, cargaInicial: carga, zarpe: '', zarpeOrigen: b.zarpeOrigen || 'Talara', retornoTalara: '', retornoEstimado: '',
+        proximosViajes: [], productosEntregados: {}, _viajeActualPrevio: (b.viaje || '')
+      });
+    });
+  });
+  return out;
+}
+
 function _repomarAgruparEscalas(legs) {
   var grupos = [];
   var porClave = {};
@@ -35734,7 +35758,7 @@ window.renderPRepoMar = function() {
     tituloAbajo = 'COBERTURA PROYECTADA';
     tituloBuques = '📋 CABOTAJE PROYECTADO (Simulador BT — aún no confirmado)';
   } else {
-    buques = buquesConfirmados;
+    buques = _repomarExpandirSiguientes(buquesConfirmados);
     coberturaArriba = cob.actual;
     diasArriba = cob.actualDias;
     coberturaAbajo = cob.nueva;
@@ -35966,7 +35990,9 @@ window.renderPRepoMar = function() {
       var proxViajeTxt = (b.proximosViajes || []).map(function(pv) {
         return '<div class="repomar-shipzarpe" style="background:#f1f5f9;border-color:#94a3b8;color:#334155;font-weight:600;white-space:normal;text-align:left" title="Viaje siguiente (aún no inicia): no se mezcla con el viaje actual">➡ Siguiente viaje ' + pv.viaje + ' · ' + pv.vol.toFixed(1) + ' MB<div style="font-size:9px;font-weight:500;margin-top:2px">' + pv.ruta.join(' → ') + '</div></div>';
       }).join('');
-      var zarpeTxt = b.zarpe
+      var zarpeTxt = b._esSiguiente
+        ? '<div class="repomar-shipzarpe" style="background:#f1f5f9;border-color:#94a3b8;color:#334155;font-weight:600;white-space:normal">➡ Viaje ' + b.viaje + ' · inicia al terminar el viaje anterior</div>'
+        : b.zarpe
         ? '<div class="repomar-shipzarpe">Zarpó de ' + b.zarpeOrigen + ': ' + fmtCorta(b.zarpe) + fmtHora(b.zarpe) + '</div>'
         : b.zarpeConfirmadoPorEscalas
           ? '<div class="repomar-shipzarpe">Zarpó de ' + b.zarpeOrigen + ' (fecha exacta no disponible)</div>'
@@ -35993,7 +36019,7 @@ window.renderPRepoMar = function() {
       // decidir si el buque sigue en Talara — si ya hay escalas
       // COMPLETADAS (b.zarpeConfirmadoPorEscalas), sabemos con certeza
       // que ya zarpó, aunque no tengamos la fecha exacta.
-      var enVivoEnTalara = !b.zarpe && !b.zarpeConfirmadoPorEscalas;
+      var enVivoEnTalara = !b._esSiguiente && !b.zarpe && !b.zarpeConfirmadoPorEscalas;
       // ⚠️ CAMBIADO — a pedido: en vez de editar directo el Confirmado,
       // el botón ahora copia este buque a Cabotaje Proyectado
       // (Simulador BT) para editarlo ahí como propuesta — recién se
@@ -36002,13 +36028,13 @@ window.renderPRepoMar = function() {
       // en la vista de Confirmado (en Proyectado ya se edita directo
       // con las herramientas del Simulador).
       var _nmQ = b.buque.replace(/'/g,"\\'");
-      var botonAgregarEscala = (typeof REPOMAR_SHARE_MODE !== 'undefined' && REPOMAR_SHARE_MODE) ? '' :
+      var botonAgregarEscala = (b._esSiguiente || (typeof REPOMAR_SHARE_MODE !== 'undefined' && REPOMAR_SHARE_MODE)) ? '' :
         '<button class="repomar-addescala-btn" onclick="_repomarAgregarEscalaUI(\'' + _nmQ + '\')">➕ Agregar escala</button>' +
         (modo === 'proyectado' ? '' : '<button class="repomar-addescala-btn" style="margin-top:0" onclick="_repomarCopiarBuqueAProyectado(\'' + _nmQ + '\')">📋 Copiar a Proyectado</button>');
       var shipBox = '<div class="repomar-cell" style="align-items:flex-start;padding:4px">' +
-        '<div class="repomar-shipbox' + (enVivoEnTalara ? ' en-vivo' : '') + '" style="width:100%">' +
-          (modo !== 'proyectado' && !(typeof REPOMAR_SHARE_MODE !== 'undefined' && REPOMAR_SHARE_MODE) ? '<button class="repomar-ficha-btn" data-ficha-buque="' + b.buque.replace(/"/g,'&quot;') + '" title="Ficha del viaje actual de ' + b.buque + '">ⓘ</button>' : '') +
-          '<div class="repomar-shipname">🚢 ' + b.buque + '</div>' +
+        '<div class="repomar-shipbox' + (enVivoEnTalara ? ' en-vivo' : '') + (b._esSiguiente ? ' sig-viaje' : '') + '" style="width:100%' + (b._esSiguiente ? ';border-style:dashed;opacity:.92' : '') + '">' +
+          (modo !== 'proyectado' && !b._esSiguiente && !(typeof REPOMAR_SHARE_MODE !== 'undefined' && REPOMAR_SHARE_MODE) ? '<button class="repomar-ficha-btn" data-ficha-buque="' + b.buque.replace(/"/g,'&quot;') + '" title="Ficha del viaje actual de ' + b.buque + '">ⓘ</button>' : '') +
+          '<div class="repomar-shipname">🚢 ' + (b._etiqueta || b.buque) + '</div>' +
           '<div class="repomar-shipcargo">' + (cargaTxt || 'Sin carga registrada') + '</div>' +
           (enVivoEnTalara ? '<div class="repomar-livepill" style="margin:0 10px 4px">' + '<span class="repomar-livedot"></span>En puerto</div>' : '') +
           zarpeTxt +
@@ -36056,7 +36082,7 @@ window.renderPRepoMar = function() {
         }).join('');
         if (!gruposAqui.length && !proxAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none"></div>';
         if (!gruposAqui.length) return '<div class="repomar-cell" style="background:transparent;border:none;flex-direction:column;padding:2px">' + proxChips + '</div>';
-        var presenteEnPlanta = gruposAqui.length && _repomarBuquePresenteEnTerminal(b.buque, gruposAqui[0].terminalNorm);
+        var presenteEnPlanta = !b._esSiguiente && gruposAqui.length && _repomarBuquePresenteEnTerminal(b.buque, gruposAqui[0].terminalNorm);
         var chips = gruposAqui.map(function(g, gIdxAqui) {
           var esVivo = presenteEnPlanta && gIdxAqui === 0;
           var esCompletado = g.estado === 'COMPLETADO';
@@ -36069,7 +36095,7 @@ window.renderPRepoMar = function() {
           // como presente en este terminal (no solo "navegando a"), se
           // muestra ese estado real tal cual viene del reporte diario,
           // en vez de un ETA que ya no tiene sentido.
-          var estadoReal = !esCompletado ? _repomarEstadoRealEnTerminal(b.buque, g.terminalNorm) : null;
+          var estadoReal = (!esCompletado && !b._esSiguiente) ? _repomarEstadoRealEnTerminal(b.buque, g.terminalNorm) : null;
           var etiqueta = esCompletado ? 'T.D.' : 'E.T.A.';
           // ⚠️ CORREGIDO — bug real confirmado (UCAYALI en Conchán): la
           // caja de un buque YA presente en el terminal (esVivo) seguía
@@ -36188,7 +36214,9 @@ window.renderPRepoMar = function() {
       // que lo conectaba (ver drawArrows) — eso era lo que generaba
       // demasiadas líneas cruzándose.
       var retornoTxt;
-      if (b.retornoTalara) {
+      if (b._esSiguiente) {
+        retornoTxt = '<div class="repomar-retorno-pendiente">Retorno se estima al iniciar este viaje</div>';
+      } else if (b.retornoTalara) {
         retornoTxt = '<div class="repomar-legbox" style="border-color:#0071A4"><div class="repomar-legdate" style="color:#0071A4">Retorno Talara</div><div class="repomar-legprod">' + fmtCorta(b.retornoTalara) + fmtHora(b.retornoTalara) + '</div></div>';
       } else if (b.retornoEstimado) {
         retornoTxt = '<div class="repomar-legbox" style="border-color:#d97706;border-style:dashed" title="Estimado con la tabla de distancias — última escala + 1 día de estadía + días de navegación hasta Talara. No es un E.T.A. confirmado."><div class="repomar-legdate" style="color:#d97706">~ Retorno Talara (est.)</div><div class="repomar-legprod">' + fmtCorta(b.retornoEstimado) + '</div>' + (b.retrasoDias ? '<div class="repomar-legdate" style="color:#b45309;font-size:8.5px;font-weight:700;white-space:normal">+' + b.retrasoDias + ' d por ' + b.retrasoMotivo + '</div>' : '') + '</div>';
@@ -36220,17 +36248,18 @@ window.renderPRepoMar = function() {
     try {
       var _hoyR = fechaRef, _esc2 = function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
       var _pend = [];
-      buques.forEach(function(b){ (b.legs||[]).forEach(function(l){ if (l.estado === 'COMPLETADO' || l._sintetica || !(l.vol > 0) || (l.tipo||'descarga') !== 'descarga') return; var f = (l.fecha_hasta||'').slice(0,10); if (!f || f < _hoyR) return; _pend.push({ buque: b.buque, terminal: l.terminal, fecha: f, vol: l.vol, prod: l.producto }); }); });
+      buques.forEach(function(b){ if (b._esSiguiente) return; (b.legs||[]).forEach(function(l){ if (l.estado === 'COMPLETADO' || l._sintetica || !(l.vol > 0) || (l.tipo||'descarga') !== 'descarga') return; var f = (l.fecha_hasta||'').slice(0,10); if (!f || f < _hoyR) return; _pend.push({ buque: b.buque, terminal: l.terminal, fecha: f, vol: l.vol, prod: l.producto }); }); });
       var _mbR = _pend.reduce(function(a2,x){ return a2 + x.vol; }, 0);
       var _d7 = function(f){ return Math.round((new Date(f+'T12:00:00') - new Date(_hoyR+'T12:00:00'))/86400000); };
       var _en7 = _pend.filter(function(x){ return _d7(x.fecha) <= 7; });
       var _mb7 = _en7.reduce(function(a2,x){ return a2 + x.vol; }, 0);
       var _porTerm = {}; _en7.forEach(function(x){ _porTerm[x.terminal] = (_porTerm[x.terminal]||0) + x.vol; });
       var _prox = _pend.slice().sort(function(a2,b2){ return a2.fecha.localeCompare(b2.fecha); })[0];
-      var _enPuerto = buques.filter(function(b){ return (b.legs||[]).some(function(l){ return l.estado !== 'COMPLETADO' && typeof _repomarBuquePresenteEnTerminal === 'function' && _repomarBuquePresenteEnTerminal(b.buque, l.terminalNorm); }); }).map(function(b){ return b.buque; });
+      var _enPuerto = buques.filter(function(b){ return !b._esSiguiente && (b.legs||[]).some(function(l){ return l.estado !== 'COMPLETADO' && typeof _repomarBuquePresenteEnTerminal === 'function' && _repomarBuquePresenteEnTerminal(b.buque, l.terminalNorm); }); }).map(function(b){ return b.buque; });
       var _fc = function(f){ var p2 = f.split('-'); return p2[2]+'/'+p2[1]; };
+      var _nBq = buques.filter(function(x){ return !x._esSiguiente; }).length;
       _rmStrip = '<div class="rm-strip">'
-        + '<div class="rm-k"><b>' + buques.length + '</b><span>buque' + (buques.length===1?'':'s') + ' en cabotaje</span></div>'
+        + '<div class="rm-k"><b>' + _nBq + '</b><span>buque' + (_nBq===1?'':'s') + ' en cabotaje</span></div>'
         + '<div class="rm-k"><b>' + _mbR.toFixed(0) + '</b><span>MB por descargar</span></div>'
         + '<div class="rm-k"><b>' + _en7.length + '</b><span>descargas en 7 días · ' + _mb7.toFixed(0) + ' MB</span></div>'
         + '<div class="rm-k rm-k-w"><b>' + (_prox ? _esc2(_prox.terminal) + ' ' + _fc(_prox.fecha) : '—') + '</b><span>' + (_prox ? 'próxima descarga · ' + _esc2(_prox.buque) + ' · ' + (_d7(_prox.fecha)<=0?'hoy':_d7(_prox.fecha)===1?'mañana':'en '+_d7(_prox.fecha)+' días') : 'sin descargas pendientes') + '</span></div>'
@@ -36541,7 +36570,7 @@ window.renderPRepoMar = function() {
       // recalcula aquí (no se puede reusar el de más arriba: el dibujo
       // de flechas es un paso aparte del armado de las cajas).
       var _estaEnAlgunaPlantaArrow = REPOMAR_PLANTAS.some(function(p) { return _repomarBuquePresenteEnTerminal(b.buque, _repomarNormPuerto(p)); });
-      var _yaMarcoTransitoArrow = false;
+      var _yaMarcoTransitoArrow = !!b._esSiguiente;
       gruposDibujo.forEach(function(g, grupoIdx) {
         var legEl = row.querySelector('.repomar-legbox[data-buque="' + b.buque + '"][data-leg-idx="' + grupoIdx + '"]');
         if (!legEl) return;
@@ -36763,7 +36792,7 @@ window.renderPRepoMar = function() {
       var px = pr.right - gr.left, py = pr.top + pr.height / 2 - gr.top, prevRect = pr, prevIdx = '-1';
       // Tramo "en tránsito": primera escala sin completar, siempre que el buque no esté ahora mismo en un puerto
       // (ni cargando en Talara ni en una caja "en vivo"). Ahí se anima la flecha y se dibuja el buquecito encima.
-      var _transitoYa = ship.classList.contains('en-vivo') || legs.some(function(l){ return l.classList.contains('en-vivo'); });
+      var _transitoYa = ship.classList.contains('sig-viaje') || ship.classList.contains('en-vivo') || legs.some(function(l){ return l.classList.contains('en-vivo'); });
       legs.forEach(function(el) {
         var r = el.getBoundingClientRect();
         var x1 = r.left + r.width / 2 - gr.left, y1 = r.top - gr.top;
