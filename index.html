@@ -21657,7 +21657,8 @@ var PLANTA_MAP_PRONOSTICO = {
   // Aeropuertos: el despacho sale de la planta despachadora (hoja MAPEO del archivo, solo TA1)
   'AEROPUERTO CUSCO':        'Callao',
   'AEROPUERTO LIMA/CALLAO':  'Callao',
-  'AEROPUERTO IQUITOS':      'Iquitos'
+  'AEROPUERTO IQUITOS':      'Iquitos',
+  'AGUAYTIA - PUCALLPA':     'Pucallpa'
 };
 var PRODUCTO_MAP_PRONOSTICO = {
   'DIESEL-B5 50PPM':   'Diesel',
@@ -21780,7 +21781,9 @@ function handlePronFile(file) {
                 totalOrigen[k.mes] = (totalOrigen[k.mes] || 0) + v;
                 var prod = PROD_COD[cod];
                 if (!prod) { var d = (cD >= 0 ? String(rw[cD]||'').trim() : '') + ' ' + cod; ignorados[d.trim()] = (ignorados[d.trim()] || 0) + v; return; }
-                var key = k.mes + '\u0001' + pl + '\u0001' + prod;
+                // Se consolida por planta INTERNA: Aeropuertos→Callao, Aguaytía→Pucallpa, etc. se suman a su planta
+                var plInt = PLANTA_MAP_PRONOSTICO[pl.toUpperCase()] || pl;
+                var key = k.mes + '\u0001' + plInt + '\u0001' + prod;
                 acc[key] = (acc[key] || 0) + v;
               });
             }
