@@ -5097,7 +5097,9 @@ async function fetchData(forceRefresh, _esReintento404) {
     // de poder restar fechas válidas). Se descarta silenciosamente
     // cualquier valor que no calce con el patrón exacto.
     DATES = [...new Set(RAW.map(r => r.fecha))].filter(function(f){ return /^\d{4}-\d{2}-\d{2}$/.test(f); }).sort();
-    if (!currentDate || !DATES.includes(currentDate)) {
+    // Si la persona NO eligió una fecha a mano, la fecha por defecto se recalcula con CADA carga de datos: antes se calculaba solo la
+    // primera vez (con la copia local vieja) y quedaba pegada ahí aunque luego llegaran datos más recientes (ej. seguía en 23/11 con datos al 09/12).
+    if (!currentDate || !DATES.includes(currentDate) || !window._execFechaElegidaManualmente) {
       // ⚠️ CORREGIDO — bug real confirmado: el criterio anterior
       // ("fechasConCierreReal") bastaba con que UNA sola planta
       // hubiera reportado de verdad ese día para considerarlo "el
@@ -5110,14 +5112,7 @@ async function fetchData(forceRefresh, _esReintento404) {
       // para que ambos paneles decidan exactamente igual. El usuario
       // sigue pudiendo navegar manualmente a "hoy" con el selector si
       // quiere ver el avance parcial.
-      var _fechaConSuficienteCierre = '';
-      for (var _diFecha = DATES.length - 1; _diFecha >= 0; _diFecha--) {
-        if (typeof _tieneSuficientesCierresGlobal === 'function' && _tieneSuficientesCierresGlobal(DATES[_diFecha])) {
-          _fechaConSuficienteCierre = DATES[_diFecha];
-          break;
-        }
-      }
-      currentDate = _fechaConSuficienteCierre || DATES[DATES.length - 1] || '';
+      currentDate = _execFechaDefecto();
       window._fechaActual = currentDate;
     }
     // ⚠️ AGREGADO — a pedido: esperar (con un límite de 2.5s) a que las
@@ -5576,6 +5571,18 @@ function _diasHabilesEntreFechas(fechaDesde, fechaHasta) {
 // reportaron de verdad, sin proyección) — usada tanto por la Vista
 // Ejecutiva como por su mapa, para que ambos usen el mismo criterio y
 // no diverjan (antes cada uno decidía por su cuenta).
+
+function _hoyLimaISO() { return new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10); }
+// Fecha que se muestra por defecto: el último día (hasta hoy) con cierre suficiente. Ayer cuenta con menos plantas (ver _tieneSuficientesCierresGlobal)
+// para que, por la mañana, se vea el día anterior aunque todavía falten plantas por reportar.
+function _execFechaDefecto() {
+  var hoy = _hoyLimaISO();
+  for (var i = DATES.length - 1; i >= 0; i--) {
+    if (DATES[i] > hoy) continue;
+    if (typeof _tieneSuficientesCierresGlobal === 'function' && _tieneSuficientesCierresGlobal(DATES[i])) return DATES[i];
+  }
+  return DATES[DATES.length - 1] || '';
+}
 function _tieneSuficientesCierresGlobal(fecha) {
   // ⚠️ CORREGIDO — bug real confirmado con datos reales: un mínimo fijo
   // de 5 plantas era demasiado bajo para un total NACIONAL — se veía
@@ -5587,6 +5594,11 @@ function _tieneSuficientesCierresGlobal(fecha) {
   // menos de eso no es representativo para mostrarlo como "cerrado".
   var _totalPlantas = (typeof PLANTAS_18_OFICIALES !== 'undefined' && PLANTAS_18_OFICIALES.length) ? PLANTAS_18_OFICIALES.length : 18;
   var MIN_PLANTAS_CIERRE_G = Math.ceil(_totalPlantas * 0.7);
+  // Día anterior o más antiguo: basta con la mitad de las plantas (por la mañana aún faltan reportes del día anterior y no debe quedarse mostrando antepenúltimo día).
+  try { if (fecha <= new Date(Date.parse(_hoyLimaISO() + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10)) MIN_PLANTAS_CIERRE_G = Math.min(MIN_PLANTAS_CIERRE_G, Math.ceil(_totalPlantas * 0.5)); } catch (eAy) {}
+  // Domingo / feriado: no se exige cierre a las plantas (solo reportan algunas, el resto se replica del día hábil anterior).
+  // Con el 70% ese día nunca "cierra" y la Vista Ejecutiva se quedaba en el último día hábil anterior. Mínimo reducido a 5 plantas.
+  try { if (typeof _execEsDomingoOFeriado === 'function' && _execEsDomingoOFeriado(fecha)) MIN_PLANTAS_CIERRE_G = Math.min(MIN_PLANTAS_CIERRE_G, 5); } catch (eDF) {}
   var _plantasConReporte = {};
   RAW.forEach(function(r) {
     if (r.fecha === fecha && !r._proyectadoConsumo && !r._proyectado && !_esFilaFantasma(r)) _plantasConReporte[r.planta] = true;
@@ -24776,6 +24788,7 @@ window.renderInventoryReport = renderInventoryReport;
 function setInvReportDate(nuevaFecha) {
   if (!nuevaFecha || !/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha)) return;
   currentDate = nuevaFecha;
+  window._execFechaElegidaManualmente = true;
   renderInventoryReport();
 }
 window.setInvReportDate = setInvReportDate;
@@ -29510,18 +29523,7 @@ function _buildCoberturaSectionHTML(plantaParam, productoParam, nombreFnRerender
 
 
 function renderVistaEjecutivaSimple() {
-  // ⚠️ CORREGIDO — a pedido, bug real y grave confirmado ("las gráficas
-  // de Vista Ejecutiva/panel gerencial están en blanco, sin ningún
-  // error visible"): Chart.js se carga bajo demanda (ensureChartJS,
-  // para no gastar tiempo de carga en vistas que no dibujan gráficos)
-  // — pero Vista Ejecutiva nunca fue agregada a los puntos que la
-  // disparan (a diferencia de Tendencia, Pronóstico, etc.). Como
-  // resultado, `Chart` quedaba SIEMPRE undefined en esta vista, y el
-  // código de gráficos se detenía en silencio (`if (typeof Chart ===
-  // 'undefined') return;`) — sin lanzar ningún error, por eso no
-  // aparecía nada en consola. Ahora, si Chart.js todavía no cargó, se
-  // dispara su carga y se reintenta el render apenas esté listo — una
-  // sola vez, sin bloquear el resto de la página mientras tanto.
+  // Chart.js se carga bajo demanda: si aún no está, se carga y se reintenta una vez.
   if (typeof Chart === 'undefined') {
     if (typeof ensureChartJS === 'function') {
       ensureChartJS().then(function(){ renderVistaEjecutivaSimple(); })
@@ -29529,10 +29531,54 @@ function renderVistaEjecutivaSimple() {
     }
     return;
   }
+  // ¿Lo pidió la persona (cambió un desplegable / hizo clic) o fue un refresco automático (carga de datos, auto-refresh)?
+  var ev = window.event;
+  var porUsuario = !!(ev && ev.isTrusted && (ev.type === 'change' || ev.type === 'click' || ev.type === 'input'));
+  if (!porUsuario && _execUsuarioInteractuando()) {
+    // Refresco automático mientras se usa un desplegable: se pospone (antes redibujaba la vista y cerraba el desplegable).
+    if (window._execRenderDiferido) clearTimeout(window._execRenderDiferido);
+    window._execRenderDiferido = setTimeout(renderVistaEjecutivaSimple, 1200);
+    return;
+  }
   if (window._execRenderDebounce) clearTimeout(window._execRenderDebounce);
-  window._execRenderDebounce = setTimeout(_renderVistaEjecutivaSimpleImpl, 60);
+  // Los refrescos automáticos que llegan en ráfaga se juntan en un solo dibujo.
+  window._execRenderDebounce = setTimeout(_renderVistaEjecutivaSimpleImpl, porUsuario ? 40 : 450);
 }
+function _execUsuarioInteractuando() {
+  var a = document.activeElement;
+  if (a && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.closest && a.closest('#exec-simple-view')) return true;
+  return (Date.now() - (window._execUltInteraccion || 0)) < 3000;
+}
+(function() {
+  var marcar = function(e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('#exec-simple-view select, #exec-simple-view input, #exec-simple-view button, #exec-simple-view label')) window._execUltInteraccion = Date.now();
+  };
+  document.addEventListener('pointerdown', marcar, true);
+  document.addEventListener('focusin', marcar, true);
+  document.addEventListener('keydown', marcar, true);
+})();
+// Dibuja la vista y, si las gráficas quedaron vacías (Chart.js lento, contenedor sin ancho, error en medio del dibujo), la reintenta sola.
 function _renderVistaEjecutivaSimpleImpl() {
+  var ok = true;
+  try { _renderVistaEjecutivaSimpleImpl0(); }
+  catch (e) { ok = false; console.error('[ExecMode] error al dibujar:', e); }
+  if (window._execWatchdog) clearTimeout(window._execWatchdog);
+  window._execWatchdog = setTimeout(function() {
+    var ci = document.getElementById('exec-chart-inv'), cd = document.getElementById('exec-chart-desp');
+    var falla = !ok || (ci && (!window._execChartInv || !ci.clientWidth)) || (cd && (!window._execChartDesp || !cd.clientWidth));
+    if (falla) {
+      window._execWatchdogN = (window._execWatchdogN || 0) + 1;
+      if (window._execWatchdogN <= 3 && document.visibilityState === 'visible' && !_execUsuarioInteractuando()) {
+        console.warn('[ExecMode] gráfica vacía — redibujando (intento ' + window._execWatchdogN + ')');
+        _renderVistaEjecutivaSimpleImpl();
+      }
+    } else {
+      window._execWatchdogN = 0;
+    }
+  }, 900);
+}
+function _renderVistaEjecutivaSimpleImpl0() {
   var mc = document.getElementById('main-content');
   if (!mc || !Array.isArray(RAW) || !RAW.length) return;
 
