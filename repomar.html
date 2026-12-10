@@ -460,7 +460,7 @@ function _repomarFilaBuque(b, idx, plantas, cols) {
       if (b.retornoTalara) {
         retornoTxt = '<div class="repomar-legbox" style="border-color:#0071A4"><div class="repomar-legdate" style="color:#0071A4">Retorno Talara</div><div class="repomar-legprod">' + fmtCorta(b.retornoTalara) + fmtHora(b.retornoTalara) + '</div></div>';
       } else if (b.retornoEstimado) {
-        retornoTxt = '<div class="repomar-legbox" style="border-color:#d97706;border-style:dashed" title="Estimado con la tabla de distancias — última escala + 1 día de estadía + días de navegación hasta Talara. No es un E.T.A. confirmado."><div class="repomar-legdate" style="color:#d97706">~ Retorno Talara (est.)</div><div class="repomar-legprod">' + fmtCorta(b.retornoEstimado) + '</div></div>';
+        retornoTxt = '<div class="repomar-legbox" style="border-color:#d97706;border-style:dashed" title="Estimado con la tabla de distancias — última escala + 1 día de estadía + días de navegación hasta Talara. No es un E.T.A. confirmado."><div class="repomar-legdate" style="color:#d97706">' + (b.retornoProgramado ? 'Retorno Talara (prog.)' : '~ Retorno Talara (est.)') + '</div><div class="repomar-legprod">' + fmtCorta(b.retornoEstimado) + '</div></div>';
       } else {
         var mensajeRetornoPendiente = b.ultimaEscalaPendienteFecha
           ? 'Se sabrá tras completar su última escala (' + fmtCorta(b.ultimaEscalaPendienteFecha) + ')'

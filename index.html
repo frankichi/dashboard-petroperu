@@ -34154,10 +34154,15 @@ function _buildRepoMarBuques() {
     b.proximosViajes = [];
     if (pend.length < 2) return;
     pend.sort(function(x, y){ return x.fecha_hasta.slice(0,10).localeCompare(y.fecha_hasta.slice(0,10)); });
-    var cur = pend[0].viaje || '';
+    // Viaje(s) ACTUAL(es): todos los que ya están en curso (tienen una escala ACTUAL — ej. MOCHE descargando en Conchán el
+    // saldo de V.017 y el primer tramo de V.018 a la vez); si ninguno está en una escala, el de la primera escala pendiente.
+    // Un viaje que YA empezó nunca se manda a "siguiente viaje" (antes V.018 se partía aunque MOCHE ya iba en él).
+    var curSet = {};
+    pend.forEach(function(l){ if (l.estado === 'ACTUAL') curSet[l.viaje || ''] = true; });
+    if (!Object.keys(curSet).length) curSet[pend[0].viaje || ''] = true;
     var finActual = '';
-    pend.forEach(function(l){ if ((l.viaje || '') === cur) { var f = l.fecha_hasta.slice(0,10); if (f > finActual) finActual = f; } });
-    var siguientes = pend.filter(function(l){ return (l.viaje || '') !== cur && l.fecha_hasta.slice(0,10) > finActual; });
+    pend.forEach(function(l){ if (curSet[l.viaje || '']) { var f = l.fecha_hasta.slice(0,10); if (f > finActual) finActual = f; } });
+    var siguientes = pend.filter(function(l){ return !curSet[l.viaje || ''] && l.fecha_hasta.slice(0,10) > finActual; });
     if (!siguientes.length) return;
     var setSig = {}; siguientes.forEach(function(l){ setSig[l.terminalNorm + '|' + l.producto + '|' + l.fecha_hasta + '|' + (l.viaje || '')] = true; });
     b.legs = b.legs.filter(function(l){ return !setSig[l.terminalNorm + '|' + l.producto + '|' + l.fecha_hasta + '|' + (l.viaje || '')]; });
@@ -34537,6 +34542,18 @@ function _buildRepoMarBuques() {
         }
       }
     } catch (eRet) {}
+    // Si el plan YA incluye una escala PENDIENTE en Talara (ej. MOCHE: carga alcohol/B100 en Conchán y los entrega en Mollendo y
+    // Talara 21-23/DIC), esa es la llegada real programada: no se estima un retorno "desde Conchán" ni desde la última escala.
+    var _legTalPend = null;
+    b.legs.forEach(function(l) {
+      if (l.estado !== 'COMPLETADO' && l.fecha_hasta && l.terminalNorm === 'TALARA' && (!_legTalPend || l.fecha_hasta < _legTalPend.fecha_hasta)) _legTalPend = l;
+    });
+    b.retornoProgramado = false;
+    if (_legTalPend && !b.retornoTalara) {
+      var _fTal = (_legTalPend.fecha_desde || _legTalPend.fecha_hasta).slice(0, 10);
+      if (b.retrasoDias > 0) { var _dT = new Date(_fTal + 'T12:00:00'); _dT.setDate(_dT.getDate() + b.retrasoDias); _fTal = _dT.getFullYear() + '-' + String(_dT.getMonth()+1).padStart(2,'0') + '-' + String(_dT.getDate()).padStart(2,'0'); }
+      b.retornoEstimado = _fTal; b.retornoProgramado = true;
+    } else
     b.retornoEstimado = (!b.retornoTalara && !(_seAgregoEscalaTransitoRealCli && _terminalUltimaEscalaCliente === _puertoEtaNormCli))
       ? (ultimaEscalaPendiente
           ? _repomarEstimarRetorno(_terminalUltimaEscalaCliente, ultimaEscalaPendiente)
@@ -36265,7 +36282,7 @@ window.renderPRepoMar = function() {
       } else if (b.retornoTalara) {
         retornoTxt = '<div class="repomar-legbox" style="border-color:#0071A4"><div class="repomar-legdate" style="color:#0071A4">Retorno Talara</div><div class="repomar-legprod">' + fmtCorta(b.retornoTalara) + fmtHora(b.retornoTalara) + '</div></div>';
       } else if (b.retornoEstimado) {
-        retornoTxt = '<div class="repomar-legbox" style="border-color:#d97706;border-style:dashed" title="Estimado con la tabla de distancias — última escala + 1 día de estadía + días de navegación hasta Talara. No es un E.T.A. confirmado."><div class="repomar-legdate" style="color:#d97706">~ Retorno Talara (est.)</div><div class="repomar-legprod">' + fmtCorta(b.retornoEstimado) + '</div>' + (b.retrasoDias ? '<div class="repomar-legdate" style="color:#b45309;font-size:8.5px;font-weight:700;white-space:normal">+' + b.retrasoDias + ' d por ' + b.retrasoMotivo + '</div>' : '') + '</div>';
+        retornoTxt = '<div class="repomar-legbox" style="border-color:#d97706;border-style:dashed" title="Estimado con la tabla de distancias — última escala + 1 día de estadía + días de navegación hasta Talara. No es un E.T.A. confirmado."><div class="repomar-legdate" style="color:#d97706">' + (b.retornoProgramado ? 'Retorno Talara (prog.)' : '~ Retorno Talara (est.)') + '</div><div class="repomar-legprod">' + fmtCorta(b.retornoEstimado) + '</div>' + (b.retrasoDias ? '<div class="repomar-legdate" style="color:#b45309;font-size:8.5px;font-weight:700;white-space:normal">+' + b.retrasoDias + ' d por ' + b.retrasoMotivo + '</div>' : '') + '</div>';
       } else {
         var mensajeRetornoPendiente = b.ultimaEscalaPendienteFecha
           ? 'Se sabrá tras completar su última escala (' + fmtCorta(b.ultimaEscalaPendienteFecha) + ')'
