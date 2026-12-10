@@ -3944,6 +3944,8 @@ const PLANT_META_EXEC = {
 // del TOTAL AGREGADO (nacional) — cada planta sigue mostrando su propio
 // inventario/cobertura normalmente en Coberturas, Registro Diario, etc.
 const PLANTAS_DUPLICADAS_EN_REFINERIA = ['Conchán', 'Iquitos'];
+// Para totales de INVENTARIO nacional: además de las duplicadas, Talara (planta de ventas) queda fuera porque Refinería Talara ya la incluye. Despachos NO usan esta lista.
+const PLANTAS_INV_FUERA_TOTAL = PLANTAS_DUPLICADAS_EN_REFINERIA.concat(['Talara']);
 // Guard de sanidad para el TOTAL NACIONAL de inventario: si una sola
 // fila (planta+producto) reporta más de esto, casi seguro está en
 // BARRILES en vez de MILES DE BARRILES (MB) — la planta más grande del
@@ -6035,7 +6037,7 @@ function renderPResumen() {
   // de esta SUMA porque su inventario ya está incluido dentro de lo que
   // reporta su refinería — sumarlos aparte duplicaría esa porción. Siguen
   // apareciendo normalmente en la tabla por planta (porPlanta) de abajo.
-  var plantasParaTotal = plantas.filter(function(p){ return PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(p) === -1; });
+  var plantasParaTotal = plantas.filter(function(p){ return PLANTAS_INV_FUERA_TOTAL.indexOf(p) === -1; });
   var invTotal = plantasParaTotal.reduce(function(s,p){ return s + porPlanta[p].inv; }, 0);
   var cobProm = plantas.length ? plantas.reduce(function(s,p){ var o=porPlanta[p]; return s+(o.n?o.cobSum/o.n:0); },0) / plantas.length : 0;
   var criticas = plantas.filter(function(p){ return porPlanta[p].cobMin < CONFIG.COB_RED; });
@@ -6044,7 +6046,7 @@ function renderPResumen() {
 
   // Variación vs día anterior
   var fechaAyer = fechas[fechas.length-2] || '';
-  var invAyer = fechaAyer ? RAW.filter(function(r){return r.fecha===fechaAyer && r.inv>0 && PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)===-1 && invFilaValida(r);}).reduce(function(s,r){return s+(r.inv||0);},0) : 0;
+  var invAyer = fechaAyer ? RAW.filter(function(r){return r.fecha===fechaAyer && r.inv>0 && PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)===-1 && invFilaValida(r);}).reduce(function(s,r){return s+(r.inv||0);},0) : 0;
   var deltaInv = invTotal - invAyer;
 
   // Top riesgos: TODAS las plantas con cobertura mínima válida, peor primero.
@@ -6067,7 +6069,7 @@ function renderPResumen() {
   // ── Sparkline 7 días para inventario nacional ────────────────────────
   function sparkline(fechas7, rawd) {
     var vals = fechas7.map(function(f){
-      var rows = rawd.filter(function(r){return r.fecha===f && r.inv>0 && PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)===-1 && invFilaValida(r);});
+      var rows = rawd.filter(function(r){return r.fecha===f && r.inv>0 && PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)===-1 && invFilaValida(r);});
       return rows.reduce(function(s,r){return s+(r.inv||0);},0);
     }).filter(function(v){return v>0;});
     if (vals.length < 2) return '';
@@ -6969,7 +6971,7 @@ function openProductModal(prod) {
   const COB_WARN = (typeof window.COB_WARN === 'number') ? window.COB_WARN : 15;
   // Conchán e Iquitos (ventas) ya están incluidos dentro de su refinería —
   // se excluyen del total de inventario para no duplicar esa porción.
-  const totalInv   = rows.filter(r => PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)===-1 && invFilaValida(r)).reduce((s,r) => s + (r.inv||0), 0);
+  const totalInv   = rows.filter(r => PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)===-1 && invFilaValida(r)).reduce((s,r) => s + (r.inv||0), 0);
   const totalVfact = rows.reduce((s,r) => s + (r.vfact||0), 0);
   const totalVreal = rows.reduce((s,r) => s + (r.vreal||0), 0);
   const totalVult7 = rows.reduce((s,r) => s + (r.vult7||0), 0);
@@ -15005,7 +15007,7 @@ function renderPTend() {
       // aquí — antes esta página era la única que no lo aplicaba, lo que
       // causaba que el total de TA1 no coincidiera con Coberturas/Vista
       // Ejecutiva/Inv. Nacional.
-      if (planta==='Nacional' && PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)!==-1) return false;
+      if (planta==='Nacional' && PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)!==-1) return false;
       if (!invFilaValida(r)) return false;
       if (typeof SKIP_COMBOS !== 'undefined' && SKIP_COMBOS.has((r.planta||'')+'|'+(r.producto||''))) return false;
       return true;
@@ -24922,7 +24924,7 @@ function _buildInventoryReportHTML() {
   function cobLabel(d){return d<=3?'CR\u00cdTICO':d<=7?'ALERTA':d<=15?'NORMAL':'HOLGADO';}
   var recMap={},gT=0,vT=0,cS=0,cC=0,pTot={};
   today.forEach(function(r){recMap[(r.planta||'')+'|'+(r.producto||'')]=r;});
-  PO.forEach(function(p){var inv=0;today.forEach(function(r){if(r.producto!==p)return;if(PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)!==-1)return;if(!invFilaValida(r))return;inv+=gi(r);});if(inv>0.01){pTot[p]={inv:inv};gT+=inv;}});
+  PO.forEach(function(p){var inv=0;today.forEach(function(r){if(r.producto!==p)return;if(PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)!==-1)return;if(!invFilaValida(r))return;inv+=gi(r);});if(inv>0.01){pTot[p]={inv:inv};gT+=inv;}});
   today.forEach(function(r){var vf=gv(r);if(vf>0)vT+=vf;var c=gc(r);if(c>0){cS+=c;cC++;}});
   var cP=cC>0?Math.round(cS/cC):0;
   var fStr='',fSh='';
@@ -27951,6 +27953,11 @@ function _buildCoberturaSectionHTML(plantaParam, productoParam, nombreFnRerender
       plantaDespacho: 'Iquitos'
     }
   };
+  // Vista Ejecutiva: Talara (planta de ventas, vía Registro Diario) y
+  // Refinería Talara (registrada manualmente; su volumen YA incluye los
+  // inventarios de la planta de ventas) se muestran SEPARADAS. Solo aplica
+  // a esta vista; Conchán/Iquitos y el Panel de Suministro no cambian.
+  if (nombreFnRerender === 'renderVistaEjecutivaSimple') { delete COMBO_PLANTAS['Talara']; }
   function _plLabel(p) { return COMBO_PLANTAS[p] ? COMBO_PLANTAS[p].label : p; }
   function filaAplica(r, planta, producto) {
     var combo = COMBO_PLANTAS[planta];
@@ -28055,7 +28062,7 @@ function _buildCoberturaSectionHTML(plantaParam, productoParam, nombreFnRerender
     }
     for (var i = 0; i < plantasIter.length; i++) {
       var pl2 = plantasIter[i];
-      if (!combo && (!planta || planta === 'Nacional') && PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(pl2) !== -1) continue;
+      if (!combo && (!planta || planta === 'Nacional') && PLANTAS_INV_FUERA_TOTAL.indexOf(pl2) !== -1) continue;
       for (var j = 0; j < productosIter.length; j++) {
         var pr2 = productosIter[j];
         if (typeof SKIP_COMBOS !== 'undefined' && SKIP_COMBOS.has(pl2 + '|' + pr2)) continue;
@@ -28083,7 +28090,7 @@ function _buildCoberturaSectionHTML(plantaParam, productoParam, nombreFnRerender
       }
       var s = 0;
       plantasIter.forEach(function(pl2) {
-        if (!combo && (!planta || planta === 'Nacional') && PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(pl2) !== -1) return;
+        if (!combo && (!planta || planta === 'Nacional') && PLANTAS_INV_FUERA_TOTAL.indexOf(pl2) !== -1) return;
         productosIter.forEach(function(pr2) {
           if (typeof SKIP_COMBOS !== 'undefined' && SKIP_COMBOS.has(pl2 + '|' + pr2)) return;
           var r = _invArrastrado(pl2, pr2, fecha);
@@ -30781,7 +30788,7 @@ function _renderVistaEjecutivaSimpleImpl0() {
       (invHoyTieneProyeccionConsumo ? '<div style="font-size:9.5px;color:#2563eb;font-weight:700">≈ Incluye inventario proyectado por consumo (plantas que aún no cierran inventario)</div>' : '') +
       (despPromedioPeriodo !== null && !esRefineriaExec ? '<div style="font-size:9.5px;color:var(--txt3);font-weight:600">⌀ Promedio de despacho calculado sobre ' + periodoLabelTxt + '</div>' : '') +
     '</div>' : '') +
-    (esRefineriaExec ? '<div style="margin-bottom:16px;padding:10px 14px;background:#eef2f7;border:1px solid #cbd5e1;border-radius:10px;font-size:12px;color:#475569">🛢️ <b>' + pl + '</b> es una refinería — solo procesa y almacena producto, no vende. Por eso aquí solo se muestra su <b>inventario</b>, sin despacho.</div>' : '') +
+    (esRefineriaExec ? '<div style="margin-bottom:16px;padding:10px 14px;background:#eef2f7;border:1px solid #cbd5e1;border-radius:10px;font-size:12px;color:#475569">🛢️ <b>' + pl + '</b> es una refinería — solo procesa y almacena producto, no vende. Por eso aquí solo se muestra su <b>inventario</b>, sin despacho.' + (pl === 'Refinería Talara' ? '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1"><b>ℹ️ Refinería Talara incluye los inventarios de Planta de ventas Talara.</b> No se suman con "Talara" (planta de ventas): el volumen de la refinería ya los contiene.</div>' : '') + '</div>' : '') +
     // ⚠️ QUITADO — a pedido: el mapa de "Cobertura por Instalación" se
     // retira de Vista Ejecutiva por completo — daba problemas de carga
     // recurrentes (mosaicos que no aparecían en el primer render,
@@ -32756,7 +32763,7 @@ function _asegurarCapRefCache(fnRerender) {
     if (!prods.includes(_pInvProd)) _pInvProd = prods[0];
     const cfg = PROD_CFG[_pInvProd] || { color:'#1B3A6B' };
     const rows = getRows(_pInvDate, _pInvProd);
-    const totalInv = rows.filter(r=>PLANTAS_DUPLICADAS_EN_REFINERIA.indexOf(r.planta)===-1).reduce((s,r)=>s+r.inv,0);
+    const totalInv = rows.filter(r=>PLANTAS_INV_FUERA_TOTAL.indexOf(r.planta)===-1).reduce((s,r)=>s+r.inv,0);
     const totalRep = rows.reduce((s,r)=>s+r.rep,0);
     const maxCob   = rows.reduce((s,r)=>Math.max(s,r.cob),0);
     const minCob   = rows.filter(r=>r.cob>0).reduce((s,r)=>Math.min(s,r.cob),99999);
