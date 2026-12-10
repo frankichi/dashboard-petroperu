@@ -21649,7 +21649,15 @@ var PLANTA_MAP_PRONOSTICO = {
   'CUSCO':           'Cusco',
   'IQUITOS':         'Iquitos',
   'PTO. MALDONADO':  'Pto. Maldonado',
-  'PUERTO MALDONADO':'Pto. Maldonado'
+  'PUERTO MALDONADO':'Pto. Maldonado',
+  // Formato "detalle colaborativo" (Resumen Pronóstico Colaborativo): nombres de planta en mayúsculas
+  'OFICINA DE FACTURACIÓN PUERTO MALDONADO': 'Pto. Maldonado',
+  'OFICINA DE FACTURACION PUERTO MALDONADO': 'Pto. Maldonado',
+  'PLANTA VENTAS TALARA': 'Talara',
+  // Aeropuertos: el despacho sale de la planta despachadora (hoja MAPEO del archivo, solo TA1)
+  'AEROPUERTO CUSCO':        'Callao',
+  'AEROPUERTO LIMA/CALLAO':  'Callao',
+  'AEROPUERTO IQUITOS':      'Iquitos'
 };
 var PRODUCTO_MAP_PRONOSTICO = {
   'DIESEL-B5 50PPM':   'Diesel',
@@ -21730,6 +21738,67 @@ function handlePronFile(file) {
         var anio = m[2].length === 2 ? ('20'+m[2]) : m[2];
         return anio + '-' + num;
       }
+      // ⚠️ AGREGADO — tercer formato: "Resumen Pronóstico Colaborativo" (detalle).
+      // Una fila por cliente/negocio/planta/producto, con columnas
+      // Agrupacion | Zona / Sector | Negocio | Mercado | Descrip_Producto | Prod | Planta | <mes1> | <mes2> | <mes3>
+      // (meses como AAAA-MM, hasta 3 columnas), valores YA en MBDC. Puede
+      // venir en cualquier hoja (ej. "DATA" o "Hoja1"), con filas previas
+      // (título, "MBDC", "P") y con filas de total/vacías al final.
+      // Se SUMAN todas las filas de la misma planta+producto, se
+      // consolidan los códigos de producto (S50+DI2→Diesel, GR+HR→G. Regular,
+      // GP+HP→G. Premium, G84→G. 84, TA1, GLP, PI6) y se arma el formato
+      // simple (MES/PLANTA/PRODUCTO/PRONOSTICO_MBDC) que ya sabe previsualizar y guardar
+      // todos los meses presentes.
+      (function _pronDetalleColaborativo() {
+        var PROD_COD = {S50:'Diesel', DI2:'Diesel', GR:'G. Regular', HR:'G. Regular', GP:'G. Premium', HP:'G. Premium', G84:'G. 84', TA1:'TA1', GLP:'GLP', PI6:'PI6'};
+        for (var si = 0; si < wb.SheetNames.length; si++) {
+          var jsonH = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[si]], {header:1, defval:''});
+          for (var hi = 0; hi < Math.min(jsonH.length, 20); hi++) {
+            var hdr = (jsonH[hi] || []).map(function(c){ return String(c||'').trim().toUpperCase(); });
+            var cP = hdr.indexOf('PLANTA'), cC = hdr.indexOf('PROD'), cD = hdr.indexOf('DESCRIP_PRODUCTO');
+            if (cP < 0 || cC < 0) continue;
+            var cols = [];
+            for (var cc = 0; cc < hdr.length; cc++) {
+              if (cc === cP || cc === cC) continue;
+              var raw = (jsonH[hi] || [])[cc];
+              if (raw === '' || raw == null) continue;
+              if (typeof raw === 'number' && raw < 30000) continue;
+              var mIso = _mesTextoAISO(raw);
+              if (mIso) cols.push({c: cc, mes: mIso});
+            }
+            if (!cols.length) continue;
+            var acc = {}, ignorados = {}, totalOrigen = {};
+            for (var ri = hi + 1; ri < jsonH.length; ri++) {
+              var rw = jsonH[ri] || [];
+              var pl = String(rw[cP] || '').trim();
+              var cod = String(rw[cC] || '').trim().toUpperCase();
+              if (!pl || /^TOTAL/i.test(pl)) continue;
+              cols.forEach(function(k) {
+                var rv = rw[k.c];
+                var v = typeof rv === 'string' ? parseFloat(rv.replace(',', '.')) : parseFloat(rv);
+                if (isNaN(v) || v <= 0) return;
+                totalOrigen[k.mes] = (totalOrigen[k.mes] || 0) + v;
+                var prod = PROD_COD[cod];
+                if (!prod) { var d = (cD >= 0 ? String(rw[cD]||'').trim() : '') + ' ' + cod; ignorados[d.trim()] = (ignorados[d.trim()] || 0) + v; return; }
+                var key = k.mes + '\u0001' + pl + '\u0001' + prod;
+                acc[key] = (acc[key] || 0) + v;
+              });
+            }
+            var salida = [['MES','PLANTA','PRODUCTO','PRONOSTICO_MBDC']];
+            Object.keys(acc).forEach(function(key) {
+              var pp = key.split('\u0001');
+              salida.push([pp[0], pp[1].toUpperCase(), pp[2].toUpperCase(), Math.round(acc[key] * 100000) / 100000]);
+            });
+            if (salida.length > 1) {
+              json = salida;
+              var meses = Object.keys(totalOrigen).sort();
+              var ign = Object.keys(ignorados).map(function(k){ return k + ' (' + ignorados[k].toFixed(2) + ')'; });
+              addUploadLog(true, 'Pronóstico (formato colaborativo, hoja "' + wb.SheetNames[si] + '"): meses ' + meses.join(', ') + ' — total origen MBDC: ' + meses.map(function(m){ return m + '=' + totalOrigen[m].toFixed(3); }).join(', ') + (ign.length ? ' — productos no gestionados (no se cargan): ' + ign.join(', ') : ''));
+            }
+            return;
+          }
+        }
+      })();
       var headerRowIdxSimple = -1, colMesSimple=-1, colPlantaSimple=-1, colProductoSimple=-1, colValSimple=-1;
       for (var iS = 0; iS < Math.min(json.length, 10); iS++) {
         var rowS = (json[iS] || []).map(function(c){ return String(c||'').trim().toUpperCase(); });
@@ -21773,7 +21842,7 @@ function handlePronFile(file) {
           // que el resto del flujo (que sí espera un total mensual y
           // divide entre días) siga funcionando sin más cambios.
           var diasDelMesS = new Date(parseInt(mesIsoS.slice(0,4),10), parseInt(mesIsoS.slice(5,7),10), 0).getDate();
-          registrosS.push({planta_raw: plantaRawS, producto_raw: productoRawS, planta: plantaS, producto: productoS, mes: mesIsoS, valor_mensual_mb: Math.round(valS * diasDelMesS * 1000) / 1000});
+          registrosS.push({planta_raw: plantaRawS, producto_raw: productoRawS, planta: plantaS, producto: productoS, mes: mesIsoS, valor_mensual_mb: Math.round(valS * diasDelMesS * 10000) / 10000});
         }
         if (registrosS.length) {
           // Agrupar por mes — así se puede subir un archivo con varios
