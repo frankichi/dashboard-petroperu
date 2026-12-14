@@ -7517,7 +7517,7 @@ function updateEventTicker() {
       var actC=cgs.filter(function(c){if((c.fecha_reporte||'')!==lr||(c.volumen_mb||0)<=0)return false;var _e=(c.estado||'').toUpperCase();if(_e==='COMPLETADO'||_e==='DESCARGADO')return false;var fh=(c.fecha_hasta||c.fecha_desde||'').slice(0,10);if(!_ISO_TK.test(fh))return true;return fh>=hoy;});
       var btSet = {}; var mbTot = 0;
       // Solo contar los 3 BTs de cabotaje/transferencia de Petroperú
-      var BT_TRANSFER = ['UCAYALI','MOCHE','URUBAMBA'];
+      var BT_TRANSFER = ['UCAYALI','MOCHE','URUBAMBA','CARAL'];
       actC.forEach(function(c){
         var bUpper = (c.buque||'').toUpperCase().replace(/\s*\d+$/,'');
         if (BT_TRANSFER.some(function(bt){ return bUpper.indexOf(bt) >= 0; })) {
@@ -7545,7 +7545,7 @@ function updateEventTicker() {
       // fiel (ej. "BAYÓVAR(C)-CONCHÁN(D/C)-CALLAO(D)-MOLLENDO(D)-ILO(D)").
       // Se listan los puertos de descarga (D). Fallback: terminales de cargas.
       // SOLO buques de interés operativo: UCAYALI, MOCHE, URUBAMBA
-      var PP_SHOW = ['UCAYALI','MOCHE','URUBAMBA'];
+      var PP_SHOW = ['UCAYALI','MOCHE','URUBAMBA','CARAL'];
       var btKeys = Object.keys(btSet).filter(function(b){
         var tok = (b||'').toUpperCase().split(' ')[0];
         return PP_SHOW.indexOf(tok) >= 0;
@@ -7874,7 +7874,7 @@ function renderPDec() {
     rc._planta = partes.length >= 3 ? partes[partes.length-2].trim() : '';
     rc._producto = partes.length >= 3 ? partes[partes.length-1].trim() : '';
     if (!rc._planta) { var mP = _plantasConocidas.filter(function(pl){ return (rc.titulo+' '+rc.detalle).indexOf(pl) !== -1; }); rc._planta = mP[0] || ''; }
-    var mBT = (rc.detalle||'').match(/\b(UCAYALI|MOCHE|URUBAMBA|TROMPETEROS|PARIÑAS|HUMBOLDT)\b/i) || (rc.detalle||'').match(/\(([A-Z][A-Z\s]{3,})\)/);
+    var mBT = (rc.detalle||'').match(/\b(UCAYALI|MOCHE|URUBAMBA|CARAL|TROMPETEROS|PARIÑAS|HUMBOLDT)\b/i) || (rc.detalle||'').match(/\(([A-Z][A-Z\s]{3,})\)/);
     rc._buque = mBT ? mBT[1].trim() : '';
     rc._clave = (rc.titulo||'').replace(/\s+/g,' ').slice(0,120);
   });
@@ -8444,7 +8444,7 @@ function renderP1() {
     ? `<span>🔍 ${activeFilter}</span> <span style="font-size:10px;opacity:.7">× limpiar</span>`
     : `<span>Todos los productos</span>`;
   // ── Control Tower: KPIs logísticos ────────────────────────────────────
-  var _BUQ_MAR = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','PARI\u00d1AS','HUMBOLDT'];
+  var _BUQ_MAR = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','CARAL','PARI\u00d1AS','HUMBOLDT'];
   function _isMarBT(b){ if(!b) return false; var u=b.toUpperCase(); return _BUQ_MAR.some(function(v){ return u.indexOf(v)>=0; }); }
   var mbTerrHoy = 0, cisternasSet = {};
   today.forEach(function(r){
@@ -10257,8 +10257,8 @@ function cobComputeBadgeQuick() {
     window._cobAutoUrgent = urgent; // cache for reference
   } catch(e) { /* silencioso */ }
 }
-var _PP_BUQUES_SHOW=['UCAYALI','MOCHE','URUBAMBA'];
-var _PP_BUQUES_COLOR={UCAYALI:'#2d8cf0',MOCHE:'#22c55e',URUBAMBA:'#f97316'};
+var _PP_BUQUES_SHOW=['UCAYALI','MOCHE','URUBAMBA','CARAL'];
+var _PP_BUQUES_COLOR={UCAYALI:'#2d8cf0',MOCHE:'#22c55e',URUBAMBA:'#f97316',CARAL:'#a855f7'};
 function _updateShipOpsBar(){
   if(window.IQUI_INFORME_MODE) return; // no mostrar en modo informe
   // ⚠️ AGREGADO — a pedido: mismo criterio que updateEventTicker() —
@@ -12016,7 +12016,7 @@ async function _renderP5Async() {
     const allCargas = Array.isArray(_cargasNavesCache) ? _cargasNavesCache : [];
     const navData   = _navPosData || {};
     const today     = byLatest();
-    const PP_BUQUES = ['UCAYALI','MOCHE','URUBAMBA'];
+    const PP_BUQUES = ['UCAYALI','MOCHE','URUBAMBA','CARAL'];
     const BUQUES    = [...new Set([...allCargas.map(r=>r.buque).filter(Boolean),...Object.keys(navData),...today.filter(r=>r.bt).map(r=>r.bt)])].map(b=>b.toUpperCase()).filter(b=>PP_BUQUES.includes(b));
     if (!BUQUES.length) {
       el.innerHTML = '<div style="padding:60px;text-align:center;color:var(--txt3)"><div style="font-size:40px">📂</div><div style="font-size:15px;font-weight:700;margin-top:12px;color:var(--txt)">Sin datos de buques</div><div style="margin-top:8px;font-size:12px">Sube el PDF "Cargas de Naves" y el reporte de Posicionamiento en <strong>Carga Datos</strong>.</div></div>';
@@ -13228,7 +13228,7 @@ function renderPA() {
     // paleta azul/morada sin distinción. Esta lista ya existía más
     // abajo en el código (sección de Posicionamiento de Naves), pero
     // no estaba disponible acá, donde se decide el color de cada buque.
-    var FLOTA_PP_CABOTAJE = ['UCAYALI','MOCHE','URUBAMBA','TROMPETEROS','PARIÑAS','HUMBOLDT'];
+    var FLOTA_PP_CABOTAJE = ['UCAYALI','MOCHE','URUBAMBA','CARAL','TROMPETEROS','PARIÑAS','HUMBOLDT'];
     function _esFlotaCabotaje(nombreBuque) {
       var n = (nombreBuque||'').toUpperCase();
       return FLOTA_PP_CABOTAJE.some(function(f) { return n.indexOf(f) >= 0; });
@@ -13602,7 +13602,7 @@ function renderPA() {
         'MOLLENDO': [-17.025,-72.025],'MATARANI':[-16.995,-72.105], 'ILO': [-17.645,-71.355],
         'IQUITOS':  [-3.749,-73.253], 'PUCALLPA':[-8.379,-74.554],  'YURIMAGUAS':[-5.901,-76.106]
       };
-      var FLOTA_PP = ['UCAYALI','MOCHE','URUBAMBA','TROMPETEROS','PARI\u00d1AS','HUMBOLDT'];
+      var FLOTA_PP = ['UCAYALI','MOCHE','URUBAMBA','CARAL','TROMPETEROS','PARI\u00d1AS','HUMBOLDT'];
       Object.entries(_navPosData).forEach(function(e) {
         var buque = e[0], nav = e[1];
         if (!nav) return;
@@ -14430,7 +14430,7 @@ function renderPB() {
     const isToday = d.toDateString() === todayDate.toDateString();
     return `<div class="gantt-day" style="border-left-color:${isToday?'var(--red)':'var(--bdr)'};color:${isToday?'var(--red)':'var(--txt3)'}">${d.getDate()}/${d.getMonth()+1}</div>`;
   }).join('');
-  const ganttColors = {UCAYALI:'#2d8cf0', MOCHE:'#22c55e', URUBAMBA:'#f97316'};
+  const ganttColors = {UCAYALI:'#2d8cf0', MOCHE:'#22c55e', URUBAMBA:'#f97316', CARAL:'#a855f7'};
   const ganttColorsFallback = ['#2d8cf0','#22c55e','#f97316','#a855f7','#ec4899','#14b8a6'];
   let colorIdx = 0;
   // ⚠️ REDISEÑADO — a pedido (20-oct): una carrera por BUQUE (no una
@@ -14447,7 +14447,7 @@ function renderPB() {
   const endISO = new Date(startDate.getTime() + (totalDays - 1) * DAY_MS).toISOString().slice(0,10);
   let buquesG = [];
   try { buquesG = _buildRepoMarBuques(); } catch (eG) { console.warn('[Timeline] buques:', eG && eG.message); }
-  const PP_BUQUES = ['UCAYALI','MOCHE','URUBAMBA'];
+  const PP_BUQUES = ['UCAYALI','MOCHE','URUBAMBA','CARAL'];
   PP_BUQUES.forEach(nm => { if (!buquesG.some(b => (b.buque||'').toUpperCase().replace(/\s*\d+$/,'') === nm)) buquesG.push({ buque: nm, legs: [], _sinViaje: true }); });
   const laneHTML = (b, proyectado) => {
     const nm = (b.buque||'').toUpperCase().replace(/\s*\d+$/,'');
@@ -14982,7 +14982,7 @@ function renderPTend() {
   // pero las líneas de despacho solo muestran valores en días con Cognos real.
   var _cognosSet = window.ventasCognosFechas || new Set();
   var _hasCognos = _cognosSet.size > 0;
-  var BUQUES_MAR = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','PARIÑAS','HUMBOLDT',
+  var BUQUES_MAR = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','CARAL','PARIÑAS','HUMBOLDT',
                     'EF REY','EF NAUTA','EF CIUDAD IQUITOS','AF RIO','AF PUERTO',
                     'NAUTA','IQUITOS','LORETO'];
   function isMaritime(btName) {
@@ -19661,7 +19661,7 @@ function _parseCargasNavesText(text, fechaRpt) {
   var year    = fechaRpt.slice(0,4);
   var refMes  = fechaRpt.slice(5,7);
   var today   = fechaRpt;
-  var BUQUES = ['UCAYALI','MOCHE','URUBAMBA'];
+  var BUQUES = ['UCAYALI','MOCHE','URUBAMBA','CARAL'];
   var VALID_TERMINALS = new Set([
     'TALARA','BAYOVAR','BAYÓVAR','ETEN','PIURA',
     'SALAVERRY','CHIMBOTE','SUPE','CALLAO',
@@ -19689,7 +19689,7 @@ function _parseCargasNavesText(text, fechaRpt) {
   var lines = text.split('\n').map(function(l){return l.trim();}).filter(Boolean);
   var blockStarts = [];
   lines.forEach(function(l, i) {
-    if (/^B\/T\s+(UCAYALI|MOCHE|URUBAMBA)\b/.test(l.toUpperCase())) {
+    if (/^B\/T\s+(UCAYALI|MOCHE|URUBAMBA|CARAL)\b/.test(l.toUpperCase())) {
       blockStarts.push(i);
     }
   });
@@ -19951,7 +19951,7 @@ async function loadCargasNavesPDF(input) {
       records = _parseCargasNavesText(rawText, fechaRpt);
     }
     if (!records.length) {
-      statusEl.textContent = '⚠️ No se detectaron rutas. Verifica que el PDF contiene tablas de UCAYALI/MOCHE/URUBAMBA.';
+      statusEl.textContent = '⚠️ No se detectaron rutas. Verifica que el PDF contiene tablas de UCAYALI/MOCHE/URUBAMBA/CARAL.';
       statusEl.style.color = 'var(--yel)';
       return;
     }
@@ -20895,7 +20895,7 @@ function parseNavesText() {
       var apertura = apertM ? apertM[1] : '';
       cierresPuerto.push({planta, nivel, detalle: detalle.slice(0,120), apertura});
     }
-    var BUQUES_PP = ['URUBAMBA','MOCHE','UCAYALI'];
+    var BUQUES_PP = ['URUBAMBA','MOCHE','UCAYALI','CARAL'];
     var BUQUES_3RD = ['TROMPETEROS','MANTARO','CHASE OCEAN','COLCA'];
     var BUQUES_IMP = ['FAIRCHEM VALOR','MOCKINGBIRD','GALLOP','SEAWAYS LEYTE'];
     var ALL_BUQUES = BUQUES_PP.concat(BUQUES_3RD).concat(BUQUES_IMP);
@@ -21045,7 +21045,8 @@ var mAmarro = chunk.match(/AMARR[OÓ](?:\s+EN\s+[A-Z0-9\-]+)?:\s*(\d{1,2}(?:\.\d
       // vacío en el dashboard aunque el dato sí estuviera en el PDF.
       var mETOp = chunk.match(/E\.?\s*T\.?\s*(?:OPERACIONES|D)\.?:\s*(\d{1,2}(?:\.\d{1,2})?\/\d{1,2}:\d{2})\s*HRS/i);
       var fechaETOp = mETOp ? _posNavesParseDT(mETOp[1], fecha) : '';
-      var mZarpo = chunk.match(/ZARP[OÓ]:\s*(\d{1,2}(?:\.\d{1,2})?\/\d{1,2}:\d{2})\s*HRS/i);
+      // "ZARPÓ DE CALLAO: ..." (buque que viaja A Talara a cargar) NO es zarpe de Talara: solo se acepta "ZARPÓ:" o "ZARPÓ DE TALARA:"
+      var mZarpo = chunk.match(/ZARP[OÓ](?:\s+DE\s+TALARA)?:\s*(\d{1,2}(?:\.\d{1,2})?\/\d{1,2}:\d{2})\s*HRS/i);
       var fechaZarpe = mZarpo ? _posNavesParseDT(mZarpo[1], fecha) : '';
       // ⚠️ CORREGIDO — bug real confirmado: el reporte casi siempre
       // escribe "E.T.A. [puerto]: DD/HH:MM HRS." (con puntos entre cada
@@ -22961,7 +22962,7 @@ const PROG_STATE = {
   view:     'tabla'              // tabla | calendario | log
 };
 const PROG_CATALOG = {
-  buques_mar: ['UCAYALI','MOCHE','URUBAMBA','TROMPETEROS','PARIÑAS','HUMBOLDT'],
+  buques_mar: ['UCAYALI','MOCHE','URUBAMBA','CARAL','TROMPETEROS','PARIÑAS','HUMBOLDT'],
   buques_flu: ['BARCAZA 01','BARCAZA 02','CONVOY IQUITOS','CONVOY YURIMAGUAS'],
   origenes:   ['TALARA','CONCHÁN','ETEN','SALAVERRY','CALLAO','IQUITOS','PUCALLPA','IMPORTADO'],
   terminales: ['Talara','Piura','Eten','Salaverry','Chimbote','Supe','Callao','Conchán','Pisco',
@@ -28580,7 +28581,7 @@ function _buildCoberturaSectionHTML(plantaParam, productoParam, nombreFnRerender
     if (c == null) c = cobFactible(r);
     return c; // null si de verdad no hay ninguna base calculable
   }
-  var BUQUES_MAR_EXEC = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','PARIÑAS','HUMBOLDT','TARAPOTO','YURIMAGUAS'];
+  var BUQUES_MAR_EXEC = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','CARAL','PARIÑAS','HUMBOLDT','TARAPOTO','YURIMAGUAS'];
   function esMaritimoExec(nombreBuque) {
     if (!nombreBuque) return false;
     var n = nombreBuque.toUpperCase();
@@ -31295,7 +31296,7 @@ let _execLeafletMap = null;
 // Mismo cálculo que usa la sección "Cobertura por planta" (reposicionInfo,
 // local a esa función) — versión global para que el Mapa Nacional también
 // pueda mostrar el cabotaje/reposición programado por producto.
-const _execBuquesMarNacional = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','PARIÑAS','HUMBOLDT','TARAPOTO','YURIMAGUAS'];
+const _execBuquesMarNacional = ['UCAYALI','MOCHE','TROMPETEROS','URUBAMBA','CARAL','PARIÑAS','HUMBOLDT','TARAPOTO','YURIMAGUAS'];
 function _execEsMaritimo(nombreBuque) {
   if (!nombreBuque) return false;
   var n = nombreBuque.toUpperCase();
@@ -32780,7 +32781,7 @@ function _asegurarCapRefCache(fnRerender) {
         // respecto a r.fecha es un dato obsoleto, no una reposición activa.
         var vigente1 = !r.fecha_reposicion || !r.fecha || r.fecha_reposicion >= r.fecha;
         var vigente2 = !r.fecha_repos_bt2  || !r.fecha || r.fecha_repos_bt2  >= r.fecha;
-        var isMar  = function(b){ var fl=['UCAYALI','MOCHE','URUBAMBA','TROMPETEROS','PARIÑAS','HUMBOLDT']; return b && fl.some(function(f){ return (b||'').toUpperCase().indexOf(f)>=0; }); };
+        var isMar  = function(b){ var fl=['UCAYALI','MOCHE','URUBAMBA','CARAL','TROMPETEROS','PARIÑAS','HUMBOLDT']; return b && fl.some(function(f){ return (b||'').toUpperCase().indexOf(f)>=0; }); };
         var mar1=(r.vol_rep||0)>0&&isMar(r.bt)&&vigente1?r.vol_rep:0;
         var terr1=(r.vol_rep||0)>0&&!isMar(r.bt)&&vigente1?r.vol_rep:0;
         var mar2=(r.vol_rep_bt2||0)>0&&isMar(r.bt2)&&vigente2?r.vol_rep_bt2:0;
@@ -34693,6 +34694,11 @@ function _buildRepoMarBuques() {
         } else if (pos && pos.fecha_fondeo) {
           detalle = 'Fondeó: ' + _fmtC(pos.fecha_fondeo) + _fmtH(pos.fecha_fondeo);
         }
+      }
+      // Buque que viene NAVEGANDO A TALARA a cargar (ej. CARAL desde Callao): aún no zarpa de Talara.
+      if (pos && pos.puerto_eta && /TALARA/i.test(pos.puerto_eta) && pos.fecha_eta && /NAVEGANDO/i.test((pos.estado_nav || pos.estado || pos.ubicacion || ''))) {
+        estadoBase = 'Navegando a Talara';
+        detalle = 'ETA: ' + _fmtC(pos.fecha_eta) + _fmtH(pos.fecha_eta);
       }
       b.estadoActualPreZarpe = estadoBase + (detalle ? ' · ' + detalle : '');
     } else {
